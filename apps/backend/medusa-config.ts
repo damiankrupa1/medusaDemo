@@ -71,6 +71,10 @@ module.exports = defineConfig({
             id: "stripe",
             options: {
               apiKey: process.env.STRIPE_API_KEY,
+              // Verifies the signature of Stripe's webhooks (the endpoint's
+              // `whsec_...`). Optional: without it payments that finish
+              // asynchronously (3D Secure, Przelewy24) can stay pending.
+              webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
             },
           },
         ],

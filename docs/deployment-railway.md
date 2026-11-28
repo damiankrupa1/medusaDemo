@@ -32,7 +32,7 @@ hosting configuration, which are out of scope here.
 - **Bucket proxy** is a Railway Function (`railway/functions/bucket-proxy.ts`)
   that serves uploaded images read-only, because a Railway Bucket cannot be
   made public - see [S3 storage](#5-s3-compatible-storage).
-- Meilisearch, Stripe and Resend are **not** part of this setup - see
+- Meilisearch and Resend are **not** part of this setup - see
   [Remaining / not implemented](#remaining--not-implemented).
 
 ## 2. Required Railway services
@@ -123,6 +123,29 @@ since the container filesystem is ephemeral and wiped on every redeploy.
 | `INPOST_API_TOKEN` | **Required**; the InPost provider refuses to boot without it. A token for the environment `INPOST_SANDBOX` selects (sandbox and production tokens are issued separately) |
 | `INPOST_ORGANIZATION_ID` | **Required**; same reason |
 | `INPOST_SANDBOX` | `false` uses the live InPost API (`api-shipx-pl.easypack24.net`, and for returns `api.inpost.pl`); anything else, including unset, uses the **sandbox** (`sandbox-api-shipx-pl.easypack24.net`: no real parcels, labels that don't work). Set it explicitly in production: unset or unrecognised logs `[inpost] INPOST_SANDBOX is not set ...` on boot and keeps the sandbox (it does not refuse to boot). `true` is the deliberate way to stay on the sandbox |
+
+### Stripe (Server)
+| Var | Notes |
+|---|---|
+| `STRIPE_API_KEY` | The Stripe secret key (`sk_...`) of the provider `stripe` (`@medusajs/medusa/payment-stripe`) |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of the Stripe **webhook endpoint**, not the one `stripe listen` prints. Optional, but without it the provider logs `Option webhookSecret is missing in Stripe plugin` on boot and can't verify Stripe's webhooks, so payments that finish asynchronously (3D Secure, Przelewy24, async capture) can stay pending in Medusa after a successful charge. It is a secret like `STRIPE_API_KEY`: never commit it |
+
+To set it up:
+
+1. In the Stripe dashboard (test mode first), add a webhook endpoint pointing to
+   `https://<backend host>/hooks/payment/stripe_stripe`. The last segment is
+   `<provider>_<id>`; confirm it in the logs on the first delivered event.
+2. Subscribe it to the events the Medusa Stripe provider handles
+   (`payment_intent.succeeded`, `payment_intent.payment_failed`,
+   `payment_intent.amount_capturable_updated`, `payment_intent.partially_funded`).
+   Compare with Medusa's documentation for the Stripe provider before saving.
+3. Copy the endpoint's signing secret into the Server service as
+   `STRIPE_WEBHOOK_SECRET` and redeploy.
+4. Place a test order with a 3D Secure card (`4000 0027 6000 3184`): the order
+   must leave the pending state and the warning must be gone from the logs.
+
+The e2e Medusa does not need the variable; the storefront places the order
+right after Stripe.js confirms the card.
 
 ### Payload CMS (Server service)
 
@@ -534,8 +557,6 @@ was given (don't add dependencies without a concrete need):
   `meilisearch` service already scaffolded - but disabled by default - in
   `docker-compose.yml` via `docker compose --profile search up -d`), and
   index existing products via its sync workflow.
-- **Stripe** - not installed. No payment requirement exists in this
-  project yet.
 - **Resend** - not installed. No transactional email requirement exists in
   this project yet.
 - **Nuxt storefront configuration and deployment** - out of scope for this
